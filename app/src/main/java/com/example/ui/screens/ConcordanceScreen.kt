@@ -92,6 +92,8 @@ fun ConcordanceScreen(
     onExportPdf: () -> Unit,
     onCopyTable: () -> Unit,
     copiedTable: Boolean,
+    onViewExtractedText: () -> Unit = {},
+    onAnalyseAnotherPage: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var searchQuery by remember { mutableStateOf("") }
@@ -255,6 +257,31 @@ fun ConcordanceScreen(
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(text = stringResource(R.string.btn_export_pdf), fontSize = 12.sp)
                 }
+
+                OutlinedButton(
+                    onClick = onViewExtractedText,
+                    border = BorderStroke(1.dp, LexcountColors.StrongBorder),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        containerColor = LexcountColors.ParchmentBg,
+                        contentColor = LexcountColors.InkPrimary
+                    ),
+                    shape = RoundedCornerShape(4.dp),
+                    modifier = Modifier.testTag("view_extracted_text_button")
+                ) {
+                    Text(text = "View Extracted Text", fontSize = 12.sp)
+                }
+
+                Button(
+                    onClick = onAnalyseAnotherPage,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = LexcountColors.TerracottaPrimary,
+                        contentColor = Color.White
+                    ),
+                    shape = RoundedCornerShape(4.dp),
+                    modifier = Modifier.testTag("analyse_another_page_button")
+                ) {
+                    Text(text = "Analyse Another Page", fontSize = 12.sp)
+                }
             }
         }
 
@@ -265,29 +292,42 @@ fun ConcordanceScreen(
             shape = RoundedCornerShape(6.dp),
             modifier = Modifier.fillMaxWidth()
         ) {
+            val stopFilterEnabled = !options.includeStopWords
             Column {
                 Row(modifier = Modifier.fillMaxWidth()) {
                     SummaryMetricCell(
-                        label = "Total Words",
+                        label = if (stopFilterEnabled) "Original Total Words" else "Total Words",
                         value = String.format(Locale.US, "%,d", analysis.totalWords),
                         modifier = Modifier.weight(1f)
                     )
                     SummaryMetricCell(
-                        label = "Unique Words",
-                        value = String.format(Locale.US, "%,d", analysis.uniqueWords),
+                        label = if (stopFilterEnabled) "Unique Words (Filtered)" else "Unique Words",
+                        value = if (stopFilterEnabled) {
+                            "${String.format(Locale.US, "%,d", analysis.displayedUniqueWords)} / ${String.format(Locale.US, "%,d", analysis.uniqueWords)}"
+                        } else {
+                            String.format(Locale.US, "%,d", analysis.uniqueWords)
+                        },
                         modifier = Modifier.weight(1f)
                     )
                 }
                 HorizontalDivider(color = LexcountColors.HairlineBorder)
                 Row(modifier = Modifier.fillMaxWidth()) {
                     SummaryMetricCell(
-                        label = "Pages Processed",
-                        value = document.pageCount.toString(),
+                        label = if (stopFilterEnabled) "Filtered Word Count" else "Pages Processed",
+                        value = if (stopFilterEnabled) {
+                            String.format(Locale.US, "%,d", analysis.displayedTotalWords)
+                        } else {
+                            document.pageCount.toString()
+                        },
                         modifier = Modifier.weight(1f)
                     )
                     SummaryMetricCell(
                         label = "Stop Words Excluded",
-                        value = String.format(Locale.US, "%,d", analysis.excludedStopWordsCount),
+                        value = if (stopFilterEnabled) {
+                            String.format(Locale.US, "%,d", analysis.excludedStopWordsCount)
+                        } else {
+                            "Off"
+                        },
                         modifier = Modifier.weight(1f)
                     )
                 }
@@ -538,14 +578,14 @@ fun ConcordanceScreen(
                                 .testTag("toggle_stop_words_row")
                         ) {
                             Checkbox(
-                                checked = options.includeStopWords,
-                                onCheckedChange = {
-                                    onChangeOptions(options.copy(includeStopWords = it))
+                                checked = !options.includeStopWords,
+                                onCheckedChange = { exclude ->
+                                    onChangeOptions(options.copy(includeStopWords = !exclude))
                                 },
                                 colors = CheckboxDefaults.colors(checkedColor = LexcountColors.TerracottaPrimary)
                             )
                             Text(
-                                text = "Include Common Stop Words (“the”, “is”, “a”, “of”)",
+                                text = "Exclude common English words",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = LexcountColors.InkPrimary
                             )

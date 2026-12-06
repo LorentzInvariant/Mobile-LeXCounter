@@ -143,13 +143,13 @@ fun DocumentShelfScreen(
                 )
                 Column(modifier = Modifier.padding(14.dp)) {
                     Text(
-                        text = "Document Word-Frequency Analyser",
+                        text = "Image-Based English Word Frequency Counter",
                         style = MaterialTheme.typography.displayMedium,
                         color = LexcountColors.InkPrimary
                     )
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
-                        text = "Upload an image or PDF of printed or handwritten text, scan a physical page with your camera, or paste manuscript text directly to extract its words and rank them by frequency.",
+                        text = "Submit one printed English book page at a time. Take a photo or choose an image from your gallery to extract text locally and count every word's frequency.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = LexcountColors.StoneMuted
                     )
@@ -222,13 +222,13 @@ fun DocumentShelfScreen(
                 )
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
-                    text = "Add Printed or Handwritten Document",
+                    text = "Scan or Upload One Printed Page",
                     style = MaterialTheme.typography.titleMedium,
                     color = LexcountColors.InkPrimary
                 )
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
-                    text = "Supports JPG, JPEG, PNG, PDF, Camera Page Scans, and Direct Text",
+                    text = "One page per analysis · Supports JPEG and PNG images (processed locally on device)",
                     style = MaterialTheme.typography.labelMedium,
                     color = LexcountColors.StoneMuted
                 )
@@ -240,29 +240,10 @@ fun DocumentShelfScreen(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Button(
-                        onClick = onBrowseFilesClick,
+                        onClick = onScanCameraClick,
                         colors = ButtonDefaults.buttonColors(
                             containerColor = LexcountColors.TerracottaPrimary,
                             contentColor = Color.White
-                        ),
-                        shape = RoundedCornerShape(4.dp),
-                        modifier = Modifier.testTag("browse_files_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.UploadFile,
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(text = stringResource(R.string.btn_browse_files), fontSize = 12.sp)
-                    }
-
-                    OutlinedButton(
-                        onClick = onScanCameraClick,
-                        border = BorderStroke(1.dp, LexcountColors.StrongBorder),
-                        colors = ButtonDefaults.outlinedButtonColors(
-                            containerColor = LexcountColors.ParchmentBg,
-                            contentColor = LexcountColors.InkPrimary
                         ),
                         shape = RoundedCornerShape(4.dp),
                         modifier = Modifier.testTag("scan_camera_button")
@@ -270,11 +251,28 @@ fun DocumentShelfScreen(
                         Icon(
                             imageVector = Icons.Default.CameraAlt,
                             contentDescription = null,
-                            tint = LexcountColors.TerracottaPrimary,
                             modifier = Modifier.size(16.dp)
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(text = stringResource(R.string.btn_scan_camera), fontSize = 12.sp)
+                    }
+
+                    Button(
+                        onClick = onBrowseFilesClick,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = LexcountColors.InkPrimary,
+                            contentColor = Color.White
+                        ),
+                        shape = RoundedCornerShape(4.dp),
+                        modifier = Modifier.testTag("browse_files_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Image,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(text = stringResource(R.string.btn_browse_files), fontSize = 12.sp)
                     }
 
                     OutlinedButton(
@@ -472,7 +470,10 @@ fun DocumentShelfScreen(
                     }
 
                     Spacer(modifier = Modifier.height(10.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
                         OutlinedButton(
                             onClick = { expandedPreview = !expandedPreview },
                             border = BorderStroke(1.dp, LexcountColors.StrongBorder),
@@ -496,6 +497,19 @@ fun DocumentShelfScreen(
                         }
 
                         OutlinedButton(
+                            onClick = onScanCameraClick,
+                            border = BorderStroke(1.dp, LexcountColors.StrongBorder),
+                            colors = ButtonDefaults.outlinedButtonColors(
+                                containerColor = LexcountColors.ParchmentBg,
+                                contentColor = LexcountColors.InkPrimary
+                            ),
+                            shape = RoundedCornerShape(4.dp),
+                            modifier = Modifier.testTag("retake_photo_button")
+                        ) {
+                            Text(text = "Retake Photo", fontSize = 12.sp)
+                        }
+
+                        OutlinedButton(
                             onClick = onReplaceFileClick,
                             border = BorderStroke(1.dp, LexcountColors.StrongBorder),
                             colors = ButtonDefaults.outlinedButtonColors(
@@ -505,7 +519,7 @@ fun DocumentShelfScreen(
                             shape = RoundedCornerShape(4.dp),
                             modifier = Modifier.testTag("replace_file_button")
                         ) {
-                            Text(text = "Replace File", fontSize = 12.sp)
+                            Text(text = "Replace Image", fontSize = 12.sp)
                         }
                     }
 
