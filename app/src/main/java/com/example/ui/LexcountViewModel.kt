@@ -41,9 +41,9 @@ enum class ProcessingStage(
     val detail: String
 ) {
     IDLE("00", "Idle", ""),
-    READING("01", "Reading document", "Opening file & checking pages"),
-    EXTRACTING("02", "Extracting text", "Running OCR & handwriting recognition"),
-    IDENTIFYING("03", "Identifying words", "Cleaning punctuation & finding words"),
+    READING("01", "Reading image", "Loading & checking page orientation"),
+    EXTRACTING("02", "Extracting text", "Running on-device ML Kit text recognition"),
+    IDENTIFYING("03", "Identifying words", "Cleaning punctuation & tokenizing words"),
     CALCULATING("04", "Calculating frequencies", "Counting & sorting words by frequency")
 }
 
@@ -88,13 +88,13 @@ class LexcountViewModel(
     private val _lexicalOptions = MutableStateFlow(
         LexicalOptions(
             caseSensitive = false,
-            includeStopWords = false,
+            includeStopWords = true,
             includeNumbers = false
         )
     )
     val lexicalOptions: StateFlow<LexicalOptions> = _lexicalOptions.asStateFlow()
 
-    private val _displayLimit = MutableStateFlow(DisplayLimit.TOP_25)
+    private val _displayLimit = MutableStateFlow(DisplayLimit.ALL)
     val displayLimit: StateFlow<DisplayLimit> = _displayLimit.asStateFlow()
 
     val activeDocument: StateFlow<ArchivalDocument> = combine(
@@ -190,7 +190,7 @@ class LexcountViewModel(
             result.onSuccess { newDoc ->
                 corpusRepository.saveDocument(newDoc)
                 _activeDocumentId.value = newDoc.id
-                showStatusMessage("Added \"${newDoc.filename}\" to shelf. Tap Analyse Document to run OCR.")
+                showStatusMessage("Selected \"${newDoc.filename}\". Review preview and tap Analyse.")
             }.onFailure { err ->
                 _uploadError.value = err.localizedMessage ?: "Failed to import selected file."
             }
@@ -204,8 +204,7 @@ class LexcountViewModel(
             result.onSuccess { scannedDoc ->
                 corpusRepository.saveDocument(scannedDoc)
                 _activeDocumentId.value = scannedDoc.id
-                // Automatically trigger OCR analysis on newly scanned camera page
-                analyseDocument(scannedDoc)
+                showStatusMessage("Photo captured. Review preview and tap Analyse to extract words.")
             }.onFailure { err ->
                 _uploadError.value = err.localizedMessage ?: "Failed to process camera scan."
             }
@@ -315,6 +314,7 @@ class LexcountViewModel(
                     extractedText = updatedExtractedText
                 )
                 corpusRepository.saveDocument(analysedDoc)
+                _selectedTab.value = WorkspaceTab.CONCORDANCE
                 showStatusMessage("Analysis complete for \"${doc.filename}\".")
             } catch (e: TimeoutCancellationException) {
                 Log.e(TAG, "OCR extraction timed out", e)

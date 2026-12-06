@@ -145,4 +145,67 @@ class LexicalEngineTest {
         assertTrue(csv.contains("Rank,Word,Frequency"))
         assertTrue(csv.contains("1,\"apple\",2,66.67,No"))
     }
+
+    @Test
+    fun `prompt example sentence produces exact expected frequencies and satisfies sum identity`() {
+        val text = "The book is interesting. The book is useful."
+        val withStops = LexicalEngine.analyzeTextFrequency(
+            text,
+            LexicalOptions(includeStopWords = true)
+        )
+        assertEquals(8, withStops.totalWords)
+        assertEquals(5, withStops.uniqueWords)
+        assertEquals(withStops.totalWords, withStops.allEntries.sumOf { it.frequency })
+        assertEquals(withStops.displayedTotalWords, withStops.entries.sumOf { it.frequency })
+
+        val map = withStops.entries.associate { it.word to it.frequency }
+        assertEquals(2, map["the"])
+        assertEquals(2, map["book"])
+        assertEquals(2, map["is"])
+        assertEquals(1, map["interesting"])
+        assertEquals(1, map["useful"])
+
+        // Alphabetical tie-breaking for freq=2: book, is, the
+        assertEquals(listOf("book", "is", "the"), withStops.entries.take(3).map { it.word })
+
+        val withoutStops = LexicalEngine.analyzeTextFrequency(
+            text,
+            LexicalOptions(includeStopWords = false)
+        )
+        assertEquals(8, withoutStops.totalWords)
+        assertEquals(4, withoutStops.displayedTotalWords)
+        assertEquals(withoutStops.displayedTotalWords, withoutStops.entries.sumOf { it.frequency })
+        assertEquals(listOf("book", "interesting", "useful"), withoutStops.entries.map { it.word })
+    }
+
+    @Test
+    fun `apostrophes in contractions are preserved as single tokens`() {
+        val text = "Don't stop when you're reading; don't rush!"
+        val result = LexicalEngine.analyzeTextFrequency(
+            text,
+            LexicalOptions(includeStopWords = true)
+        )
+        val map = result.entries.associate { it.word to it.frequency }
+        assertEquals(2, map["don't"])
+        assertEquals(1, map["you're"])
+        assertEquals(result.totalWords, result.entries.sumOf { it.frequency })
+    }
+
+    @Test
+    fun `numbers are excluded by default and included when enabled`() {
+        val text = "Chapter 12 has 450 words on page 3."
+        val defaultRes = LexicalEngine.analyzeTextFrequency(
+            text,
+            LexicalOptions(includeStopWords = true, includeNumbers = false)
+        )
+        assertFalse(defaultRes.entries.any { it.word == "12" || it.word == "450" || it.word == "3" })
+
+        val withNumbers = LexicalEngine.analyzeTextFrequency(
+            text,
+            LexicalOptions(includeStopWords = true, includeNumbers = true)
+        )
+        assertTrue(withNumbers.entries.any { it.word == "12" })
+        assertTrue(withNumbers.entries.any { it.word == "450" })
+        assertTrue(withNumbers.entries.any { it.word == "3" })
+    }
 }

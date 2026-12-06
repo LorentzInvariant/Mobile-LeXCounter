@@ -8,6 +8,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Typeface
 import android.graphics.pdf.PdfDocument
@@ -16,6 +17,7 @@ import android.net.Uri
 import android.os.ParcelFileDescriptor
 import android.provider.OpenableColumns
 import androidx.core.content.FileProvider
+import androidx.exifinterface.media.ExifInterface
 import com.example.data.ArchivalDocument
 import com.example.data.DocumentFileType
 import com.example.data.DocumentStatus
@@ -116,9 +118,19 @@ object DocumentExportAndFileUtils {
                 )
             }
 
-            // If it's a large image (> 2.5 MB), downscale max dimension to 2200px at 86% JPEG quality
-            if ((isJpeg || isPng) && targetFile.length() > (2.5 * 1024 * 1024).toLong()) {
-                downscaleImageFileInPlace(targetFile, maxDim = 2200)
+            // Normalize EXIF orientation and downscale oversized images (> 2200px)
+            if (isJpeg || isPng) {
+                val normalized = normalizeImageFileInPlace(
+                    file = targetFile,
+                    isPng = isPng,
+                    maxDim = 2200
+                )
+                if (!normalized) {
+                    targetFile.delete()
+                    return@withContext Result.failure(
+                        IllegalArgumentException("\"$displayName\" is not a valid or readable image file.")
+                    )
+                }
             }
 
             val fileType = when {
@@ -179,7 +191,13 @@ object DocumentExportAndFileUtils {
             val corpusDir = File(context.filesDir, "corpus").apply { mkdirs() }
             val destFile = File(corpusDir, cameraFile.name)
             cameraFile.copyTo(destFile, overwrite = true)
-            downscaleImageFileInPlace(destFile, maxDim = 2200)
+            val normalized = normalizeImageFileInPlace(destFile, isPng = false, maxDim = 2200)
+            if (!normalized) {
+                destFile.delete()
+                return@withContext Result.failure(
+                    IllegalStateException("Captured photo could not be decoded as a valid image.")
+                )
+            }
 
             val today = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
             Result.success(
@@ -206,12 +224,53 @@ object DocumentExportAndFileUtils {
         }
     }
 
-    private fun downscaleImageFileInPlace(file: File, maxDim: Int) {
+    /**
+     * Decodes an image file, applies its EXIF orientation transform so it is upright,
+     * optionally scales down to [maxDim], and writes it back if transformed or oversized.
+     * Returns false if the file cannot be decoded as a valid image.
+     */
+    private fun normalizeImageFileInPlace(file: File, isPng: Boolean, maxDim: Int): Boolean {
         val boundsOptions = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeFile(file.absolutePath, boundsOptions)
         val srcW = boundsOptions.outWidth
         val srcH = boundsOptions.outHeight
-        if (srcW <= 0 || srcH <= 0) return
+        if (srcW <= 0 || srcH <= 0) return false
+
+        val orientation = readExifOrientation(file)
+        val needsExifTransform = orientation != ExifInterface.ORIENTATION_NORMAL &&
+            orientation != ExifInterface.ORIENTATION_UNDEFINED
+        val needsDownscale = srcW > maxDim || srcH > maxDim
+
+        if (!needsExifTransform && !needsDownscale) {
+            return true
+        }
+
+        val bitmap = decodeBitmapWithExifRotation(file, maxDim = maxDim) ?: return false
+        val format = if (isPng) Bitmap.CompressFormat.PNG else Bitmap.CompressFormat.JPEG
+        val quality = if (isPng) 100 else 90
+        FileOutputStream(file).use { out ->
+            bitmap.compress(format, quality, out)
+        }
+        return true
+    }
+
+    private fun readExifOrientation(file: File): Int {
+        return try {
+            ExifInterface(file.absolutePath).getAttributeInt(
+                ExifInterface.TAG_ORIENTATION,
+                ExifInterface.ORIENTATION_NORMAL
+            )
+        } catch (_: Exception) {
+            ExifInterface.ORIENTATION_NORMAL
+        }
+    }
+
+    fun decodeBitmapWithExifRotation(file: File, maxDim: Int = 2200): Bitmap? {
+        val boundsOptions = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(file.absolutePath, boundsOptions)
+        val srcW = boundsOptions.outWidth
+        val srcH = boundsOptions.outHeight
+        if (srcW <= 0 || srcH <= 0) return null
 
         var sampleSize = 1
         while (max(srcW, srcH) / sampleSize > maxDim * 2) {
@@ -219,19 +278,41 @@ object DocumentExportAndFileUtils {
         }
 
         val decodeOptions = BitmapFactory.Options().apply { inSampleSize = sampleSize }
-        val decoded = BitmapFactory.decodeFile(file.absolutePath, decodeOptions) ?: return
+        val decoded = BitmapFactory.decodeFile(file.absolutePath, decodeOptions) ?: return null
 
-        val finalBitmap = if (decoded.width > maxDim || decoded.height > maxDim) {
-            val ratio = maxDim.toFloat() / max(decoded.width, decoded.height).toFloat()
-            val newW = (decoded.width * ratio).roundToInt().coerceAtLeast(1)
-            val newH = (decoded.height * ratio).roundToInt().coerceAtLeast(1)
-            Bitmap.createScaledBitmap(decoded, newW, newH, true)
+        val orientation = readExifOrientation(file)
+        val matrix = Matrix()
+        when (orientation) {
+            ExifInterface.ORIENTATION_ROTATE_90 -> matrix.postRotate(90f)
+            ExifInterface.ORIENTATION_ROTATE_180 -> matrix.postRotate(180f)
+            ExifInterface.ORIENTATION_ROTATE_270 -> matrix.postRotate(270f)
+            ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> matrix.preScale(-1f, 1f)
+            ExifInterface.ORIENTATION_FLIP_VERTICAL -> matrix.preScale(1f, -1f)
+            ExifInterface.ORIENTATION_TRANSPOSE -> {
+                matrix.preScale(-1f, 1f)
+                matrix.postRotate(270f)
+            }
+            ExifInterface.ORIENTATION_TRANSVERSE -> {
+                matrix.preScale(-1f, 1f)
+                matrix.postRotate(90f)
+            }
+        }
+
+        val oriented = if (!matrix.isIdentity) {
+            Bitmap.createBitmap(decoded, 0, 0, decoded.width, decoded.height, matrix, true)
+                .also { if (it !== decoded) decoded.recycle() }
         } else {
             decoded
         }
 
-        FileOutputStream(file).use { out ->
-            finalBitmap.compress(Bitmap.CompressFormat.JPEG, 86, out)
+        return if (oriented.width > maxDim || oriented.height > maxDim) {
+            val ratio = maxDim.toFloat() / max(oriented.width, oriented.height).toFloat()
+            val newW = (oriented.width * ratio).roundToInt().coerceAtLeast(1)
+            val newH = (oriented.height * ratio).roundToInt().coerceAtLeast(1)
+            Bitmap.createScaledBitmap(oriented, newW, newH, true)
+                .also { if (it !== oriented) oriented.recycle() }
+        } else {
+            oriented
         }
     }
 
@@ -276,7 +357,7 @@ object DocumentExportAndFileUtils {
             }
             bitmaps
         } else {
-            val bmp = BitmapFactory.decodeFile(file.absolutePath)
+            val bmp = decodeBitmapWithExifRotation(file, maxDim = 2200)
             if (bmp != null) listOf(bmp) else emptyList()
         }
     }

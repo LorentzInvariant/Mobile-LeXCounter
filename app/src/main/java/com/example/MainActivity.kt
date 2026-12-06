@@ -8,6 +8,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -142,18 +143,18 @@ fun LexcountApp(viewModel: LexcountViewModel) {
         viewModel.selectTab(WorkspaceTab.SHELF)
     }
 
-    // File Picker Launcher (PDF, JPEG, PNG)
-    val openDocumentLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenDocument()
+    // Gallery Image Picker Launcher (JPEG, PNG)
+    val pickGalleryImageLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
     ) { uri ->
         if (uri != null) {
             viewModel.importFileFromUri(context = context, uri = uri)
         }
     }
 
-    // Replace Active Document Launcher
-    val replaceDocumentLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenDocument()
+    // Replace Active Image Launcher
+    val replaceImageLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
     ) { uri ->
         if (uri != null) {
             viewModel.importFileFromUri(
@@ -187,8 +188,16 @@ fun LexcountApp(viewModel: LexcountViewModel) {
         }
     }
 
-    val supportedMimeTypes = remember {
-        arrayOf("application/pdf", "image/jpeg", "image/png")
+    fun launchGalleryPicker() {
+        pickGalleryImageLauncher.launch(
+            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+        )
+    }
+
+    fun launchReplaceImagePicker() {
+        replaceImageLauncher.launch(
+            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+        )
     }
 
     fun launchCameraScan() {
@@ -218,7 +227,7 @@ fun LexcountApp(viewModel: LexcountViewModel) {
                     onSelectDocument = { viewModel.selectDocument(it) },
                     onQuickUploadClick = {
                         viewModel.selectTab(WorkspaceTab.SHELF)
-                        openDocumentLauncher.launch(supportedMimeTypes)
+                        launchGalleryPicker()
                     }
                 )
             },
@@ -301,12 +310,8 @@ fun LexcountApp(viewModel: LexcountViewModel) {
                                     onSelectDocument = { viewModel.selectDocument(it) },
                                     onRemoveDocument = { viewModel.removeDocument(it) },
                                     onAnalyseDocument = { viewModel.analyseDocument(it) },
-                                    onBrowseFilesClick = {
-                                        openDocumentLauncher.launch(supportedMimeTypes)
-                                    },
-                                    onReplaceFileClick = {
-                                        replaceDocumentLauncher.launch(supportedMimeTypes)
-                                    },
+                                    onBrowseFilesClick = { launchGalleryPicker() },
+                                    onReplaceFileClick = { launchReplaceImagePicker() },
                                     onScanCameraClick = { launchCameraScan() },
                                     onCreateDirectTextDocument = { title, text, isHandwritten ->
                                         viewModel.createDirectTextDocument(title, text, isHandwritten)
@@ -368,6 +373,12 @@ fun LexcountApp(viewModel: LexcountViewModel) {
                                         }
                                     },
                                     copiedTable = copiedTable,
+                                    onViewExtractedText = {
+                                        viewModel.selectTab(WorkspaceTab.TRANSCRIPT)
+                                    },
+                                    onAnalyseAnotherPage = {
+                                        viewModel.selectTab(WorkspaceTab.SHELF)
+                                    },
                                     modifier = Modifier.weight(1f)
                                 )
                             }
@@ -439,7 +450,7 @@ private fun LexcountTopHeader(
         ) {
             // Brand Title
             Text(
-                text = "Lexcount",
+                text = "LeXCounter",
                 fontFamily = FrauncesFontFamily,
                 fontWeight = FontWeight.SemiBold,
                 fontSize = 21.sp,
