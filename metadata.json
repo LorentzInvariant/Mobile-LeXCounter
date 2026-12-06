@@ -1,0 +1,6 @@
+{
+  "name": "Lexcount",
+  "description": "Academic document word-frequency analyser, OCR transcription engine, and comparative vocabulary distribution instrument.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

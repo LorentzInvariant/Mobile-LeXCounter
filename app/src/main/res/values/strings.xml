@@ -1,0 +1,21 @@
+<resources>
+    <string name="app_name">Lexcount</string>
+    <string name="app_subtitle">Academic Word-Frequency &amp; Lexical Distribution Analyser</string>
+    <string name="nav_shelf">Shelf</string>
+    <string name="nav_concordance">Concordance</string>
+    <string name="nav_transcript">Transcript</string>
+    <string name="nav_distribution">Distribution</string>
+    <string name="nav_compare">Compare</string>
+    <string name="btn_browse_files">Browse Files</string>
+    <string name="btn_scan_camera">Scan Page</string>
+    <string name="btn_paste_text">Paste / Type</string>
+    <string name="btn_load_specimens">Load Sample Documents</string>
+    <string name="btn_analyse_document">Analyse Document</string>
+    <string name="btn_analyse_again">Analyse Document Again</string>
+    <string name="btn_analysing">Analysing Document…</string>
+    <string name="btn_export_csv">Export CSV</string>
+    <string name="btn_export_txt">Export Text (.txt)</string>
+    <string name="btn_copy_table">Copy Table</string>
+    <string name="btn_export_pdf">PDF Report</string>
+    <string name="cd_archival_banner">Archival scientific manuscripts and optical prism illustration</string>
+</resources>
