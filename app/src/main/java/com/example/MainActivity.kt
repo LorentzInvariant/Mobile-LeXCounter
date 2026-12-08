@@ -128,6 +128,7 @@ fun LexcountApp(viewModel: LexcountViewModel) {
     val selectedTab by viewModel.selectedTab.collectAsStateWithLifecycle()
     val processingDocId by viewModel.processingDocId.collectAsStateWithLifecycle()
     val processingStage by viewModel.processingStage.collectAsStateWithLifecycle()
+    val processingPageProgress by viewModel.processingPageProgress.collectAsStateWithLifecycle()
     val uploadError by viewModel.uploadError.collectAsStateWithLifecycle()
     val statusBannerMessage by viewModel.statusBannerMessage.collectAsStateWithLifecycle()
     val lexicalOptions by viewModel.lexicalOptions.collectAsStateWithLifecycle()
@@ -297,6 +298,7 @@ fun LexcountApp(viewModel: LexcountViewModel) {
                                     activeDocument = activeDocument,
                                     processingDocId = processingDocId,
                                     processingStage = processingStage,
+                                    processingPageProgress = processingPageProgress,
                                     uploadError = uploadError,
                                     onSelectDocument = { viewModel.selectDocument(it) },
                                     onRemoveDocument = { viewModel.removeDocument(it) },

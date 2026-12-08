@@ -79,6 +79,9 @@ class LexcountViewModel(
     private val _processingStage = MutableStateFlow(ProcessingStage.IDLE)
     val processingStage: StateFlow<ProcessingStage> = _processingStage.asStateFlow()
 
+    private val _processingPageProgress = MutableStateFlow<String?>(null)
+    val processingPageProgress: StateFlow<String?> = _processingPageProgress.asStateFlow()
+
     private val _uploadError = MutableStateFlow<String?>(null)
     val uploadError: StateFlow<String?> = _uploadError.asStateFlow()
 
@@ -263,13 +266,14 @@ class LexcountViewModel(
         viewModelScope.launch {
             _uploadError.value = null
             _processingDocId.value = doc.id
+            _processingPageProgress.value = null
 
             try {
                 // Stage 1: Reading document
                 _processingStage.value = ProcessingStage.READING
                 delay(220)
 
-                // Stage 2: Extracting text via Firebase AI Logic Gemini OCR
+                // Stage 2: Extracting text via Cloud Gemini OCR (with On-Device ML Kit fallback)
                 _processingStage.value = ProcessingStage.EXTRACTING
 
                 var updatedPages = doc.pages
@@ -277,6 +281,7 @@ class LexcountViewModel(
                 var updatedIsHandwritten = doc.isHandwritten
                 var updatedUncertain = doc.uncertainSegments
                 var updatedExtractedText = doc.extractedText
+                var updatedSourceDescription = doc.sourceDescription
 
                 if (!doc.localFilePath.isNullOrBlank()) {
                     val bitmaps = DocumentExportAndFileUtils.loadDocumentBitmapsForOcr(doc)
@@ -285,19 +290,28 @@ class LexcountViewModel(
                     }
                     val ocrResult = ocrAiRepository.extractTextFromBitmaps(
                         filename = doc.filename,
-                        pageBitmaps = bitmaps
+                        pageBitmaps = bitmaps,
+                        onPageProgress = { currentPage, totalPages ->
+                            _processingPageProgress.value = if (totalPages > 1) {
+                                "Page $currentPage of $totalPages — Running OCR & handwriting recognition"
+                            } else {
+                                "Page 1 of 1 — Running OCR & handwriting recognition"
+                            }
+                        }
                     )
                     updatedPages = ocrResult.pages
                     updatedPageCount = ocrResult.pageCount
                     updatedIsHandwritten = ocrResult.isHandwritten
                     updatedUncertain = ocrResult.uncertainSegments
                     updatedExtractedText = ocrResult.extractedText
+                    updatedSourceDescription = ocrResult.engineUsed
                 } else {
                     // Pre-bundled historical specimen re-verification
                     delay(320)
                 }
 
                 // Stage 3: Identifying words
+                _processingPageProgress.value = null
                 _processingStage.value = ProcessingStage.IDENTIFYING
                 delay(220)
 
@@ -312,10 +326,11 @@ class LexcountViewModel(
                     pageCount = updatedPageCount,
                     isHandwritten = updatedIsHandwritten,
                     uncertainSegments = updatedUncertain,
-                    extractedText = updatedExtractedText
+                    extractedText = updatedExtractedText,
+                    sourceDescription = updatedSourceDescription
                 )
                 corpusRepository.saveDocument(analysedDoc)
-                showStatusMessage("Analysis complete for \"${doc.filename}\".")
+                showStatusMessage("Analysis complete for \"${doc.filename}\" ($updatedSourceDescription).")
             } catch (e: TimeoutCancellationException) {
                 Log.e(TAG, "OCR extraction timed out", e)
                 val msg = "OCR extraction timed out. Please try again with a clearer or smaller page."
@@ -333,6 +348,7 @@ class LexcountViewModel(
             } finally {
                 _processingDocId.value = null
                 _processingStage.value = ProcessingStage.IDLE
+                _processingPageProgress.value = null
             }
         }
     }

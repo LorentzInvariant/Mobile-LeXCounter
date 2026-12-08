@@ -116,9 +116,10 @@ object DocumentExportAndFileUtils {
                 )
             }
 
-            // If it's a large image (> 2.5 MB), downscale max dimension to 2200px at 86% JPEG quality
-            if ((isJpeg || isPng) && targetFile.length() > (2.5 * 1024 * 1024).toLong()) {
-                downscaleImageFileInPlace(targetFile, maxDim = 2200)
+            // Always downscale and normalize imported images to max 1600px at 84% JPEG quality
+            // so high-resolution phone camera photos (12MP-48MP) never blow up OCR memory or payload limits.
+            if (isJpeg || isPng) {
+                downscaleImageFileInPlace(targetFile, maxDim = 1600)
             }
 
             val fileType = when {
@@ -179,7 +180,7 @@ object DocumentExportAndFileUtils {
             val corpusDir = File(context.filesDir, "corpus").apply { mkdirs() }
             val destFile = File(corpusDir, cameraFile.name)
             cameraFile.copyTo(destFile, overwrite = true)
-            downscaleImageFileInPlace(destFile, maxDim = 2200)
+            downscaleImageFileInPlace(destFile, maxDim = 1600)
 
             val today = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
             Result.success(
@@ -231,8 +232,31 @@ object DocumentExportAndFileUtils {
         }
 
         FileOutputStream(file).use { out ->
-            finalBitmap.compress(Bitmap.CompressFormat.JPEG, 86, out)
+            finalBitmap.compress(Bitmap.CompressFormat.JPEG, 84, out)
         }
+    }
+
+    private fun normalizeBitmapForOcr(source: Bitmap, maxDim: Int = 1440): Bitmap {
+        val scaled = if (source.width > maxDim || source.height > maxDim) {
+            val ratio = maxDim.toFloat() / max(source.width, source.height).toFloat()
+            val newW = (source.width * ratio).roundToInt().coerceAtLeast(1)
+            val newH = (source.height * ratio).roundToInt().coerceAtLeast(1)
+            Bitmap.createScaledBitmap(source, newW, newH, true)
+        } else {
+            source
+        }
+
+        // Flatten onto an opaque white canvas and round-trip through 82% JPEG so transparency
+        // or raw uncompressed channels never produce oversized payloads in Firebase.ai
+        val opaque = Bitmap.createBitmap(scaled.width, scaled.height, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(opaque)
+        canvas.drawColor(Color.WHITE)
+        canvas.drawBitmap(scaled, 0f, 0f, null)
+
+        val stream = java.io.ByteArrayOutputStream()
+        opaque.compress(Bitmap.CompressFormat.JPEG, 82, stream)
+        val jpegBytes = stream.toByteArray()
+        return BitmapFactory.decodeByteArray(jpegBytes, 0, jpegBytes.size) ?: opaque
     }
 
     private fun getPdfPageCount(pdfFile: File): Int {
@@ -249,7 +273,7 @@ object DocumentExportAndFileUtils {
 
     suspend fun loadDocumentBitmapsForOcr(
         doc: ArchivalDocument,
-        maxPages: Int = 6
+        maxPages: Int = 10
     ): List<Bitmap> = withContext(Dispatchers.IO) {
         val path = doc.localFilePath ?: return@withContext emptyList()
         val file = File(path)
@@ -262,22 +286,31 @@ object DocumentExportAndFileUtils {
                     val count = renderer.pageCount.coerceAtMost(maxPages)
                     for (i in 0 until count) {
                         renderer.openPage(i).use { page ->
-                            val scale = 2.0f
-                            val width = (page.width * scale).roundToInt().coerceAtMost(2000)
-                            val height = (page.height * scale).roundToInt().coerceAtMost(2600)
-                            val bmp = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
-                            val canvas = Canvas(bmp)
+                            val maxPageDim = 1440f
+                            val longestSide = max(page.width, page.height).coerceAtLeast(1)
+                            val scale = (maxPageDim / longestSide.toFloat()).coerceIn(1.2f, 2.2f)
+                            val width = (page.width * scale).roundToInt().coerceIn(400, 1440)
+                            val height = (page.height * scale).roundToInt().coerceIn(400, 1800)
+                            val rawBmp = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+                            val canvas = Canvas(rawBmp)
                             canvas.drawColor(Color.WHITE)
-                            page.render(bmp, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
-                            bitmaps.add(bmp)
+                            page.render(rawBmp, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                            bitmaps.add(normalizeBitmapForOcr(rawBmp, maxDim = 1440))
                         }
                     }
                 }
             }
             bitmaps
         } else {
-            val bmp = BitmapFactory.decodeFile(file.absolutePath)
-            if (bmp != null) listOf(bmp) else emptyList()
+            val boundsOptions = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeFile(file.absolutePath, boundsOptions)
+            var sampleSize = 1
+            while (max(boundsOptions.outWidth, boundsOptions.outHeight) / sampleSize > 2880) {
+                sampleSize *= 2
+            }
+            val decodeOpts = BitmapFactory.Options().apply { inSampleSize = sampleSize }
+            val bmp = BitmapFactory.decodeFile(file.absolutePath, decodeOpts)
+            if (bmp != null) listOf(normalizeBitmapForOcr(bmp, maxDim = 1440)) else emptyList()
         }
     }
 

@@ -83,7 +83,22 @@ dependencies {
     implementation(libs.firebase.appcheck.recaptcha)
     implementation(libs.firebase.appcheck.debug)
 
+    // On-device OCR fallback (ML Kit Text Recognition)
+    implementation(libs.mlkit.text.recognition)
+
     testImplementation(libs.junit)
     testImplementation(libs.robolectric)
     debugImplementation(libs.androidx.ui.tooling)
 }
+
+val exportApkToWorkspace by tasks.registering(Copy::class) {
+    from(layout.buildDirectory.file("outputs/apk/debug/app-debug.apk"))
+    into(rootProject.layout.projectDirectory.dir("apk"))
+    rename("app-debug.apk", "Lexcount.apk")
+}
+
+tasks.matching { it.name == "assembleDebug" }.configureEach {
+    finalizedBy(exportApkToWorkspace)
+}
+
+

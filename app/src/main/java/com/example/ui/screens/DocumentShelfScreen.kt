@@ -71,6 +71,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
 import com.example.R
 import com.example.data.ArchivalDocument
@@ -81,6 +82,7 @@ import com.example.ui.theme.FrauncesFontFamily
 import com.example.ui.theme.IbmPlexMonoFontFamily
 import com.example.ui.theme.LexcountColors
 import com.example.ui.theme.SourceSerifFontFamily
+import com.example.util.AppCheckStatusTracker
 import com.example.util.DocumentExportAndFileUtils
 import java.io.File
 
@@ -91,6 +93,7 @@ fun DocumentShelfScreen(
     activeDocument: ArchivalDocument?,
     processingDocId: String?,
     processingStage: ProcessingStage,
+    processingPageProgress: String? = null,
     uploadError: String?,
     onSelectDocument: (String) -> Unit,
     onRemoveDocument: (String) -> Unit,
@@ -106,6 +109,8 @@ fun DocumentShelfScreen(
 ) {
     var expandedPreview by remember { mutableStateOf(false) }
     var showDirectTextModal by remember { mutableStateOf(false) }
+    var showDiagnosticsDetail by remember { mutableStateOf(false) }
+    val appCheckDiagnostics by AppCheckStatusTracker.diagnostics.collectAsStateWithLifecycle()
     var pdfFirstPageBitmap by remember(activeDocument?.id, activeDocument?.localFilePath) {
         mutableStateOf<Bitmap?>(null)
     }
@@ -125,7 +130,7 @@ fun DocumentShelfScreen(
             .padding(horizontal = 16.dp, vertical = 14.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        // Editorial Archival Hero Banner Card
+        // Editorial Archival Hero Banner Card + On-Device OCR & App Check Diagnostics Badge
         Surface(
             shape = RoundedCornerShape(6.dp),
             color = LexcountColors.AlabasterCard,
@@ -153,6 +158,73 @@ fun DocumentShelfScreen(
                         style = MaterialTheme.typography.bodyMedium,
                         color = LexcountColors.StoneMuted
                     )
+
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Surface(
+                        color = LexcountColors.ParchmentBg,
+                        border = BorderStroke(1.dp, LexcountColors.StrongBorder),
+                        shape = RoundedCornerShape(4.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { showDiagnosticsDetail = !showDiagnosticsDetail }
+                            .testTag("app_check_diagnostics_badge")
+                    ) {
+                        Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = if (appCheckDiagnostics.isHealthy) {
+                                            Icons.Default.CheckCircle
+                                        } else {
+                                            Icons.Default.ErrorOutline
+                                        },
+                                        contentDescription = "OCR Attestation Status",
+                                        tint = if (appCheckDiagnostics.isHealthy) {
+                                            LexcountColors.ForestSuccess
+                                        } else {
+                                            LexcountColors.ErrorIcon
+                                        },
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                    Text(
+                                        text = "OCR Attestation: ${appCheckDiagnostics.modeLabel}",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = LexcountColors.InkPrimary
+                                    )
+                                }
+                                Text(
+                                    text = appCheckDiagnostics.environmentLabel,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = LexcountColors.TerracottaDark
+                                )
+                            }
+
+                            AnimatedVisibility(visible = showDiagnosticsDetail) {
+                                Column(modifier = Modifier.padding(top = 6.dp)) {
+                                    HorizontalDivider(color = LexcountColors.HairlineBorder)
+                                    Spacer(modifier = Modifier.height(6.dp))
+                                    Text(
+                                        text = appCheckDiagnostics.detail,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = LexcountColors.StoneMuted
+                                    )
+                                    Text(
+                                        text = "Package: ${appCheckDiagnostics.packageName}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = LexcountColors.StoneSubtle,
+                                        modifier = Modifier.padding(top = 2.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -586,7 +658,10 @@ fun DocumentShelfScreen(
                     // 4-Stage Processing Indicator
                     if (processingDocId == activeDocument.id && processingStage != ProcessingStage.IDLE) {
                         Spacer(modifier = Modifier.height(12.dp))
-                        ProcessingStagesCard(currentStage = processingStage)
+                        ProcessingStagesCard(
+                            currentStage = processingStage,
+                            pageProgressDetail = processingPageProgress
+                        )
                     }
 
                     // Error Message if Document Analysis Failed
@@ -703,7 +778,10 @@ fun DocumentShelfScreen(
 }
 
 @Composable
-private fun ProcessingStagesCard(currentStage: ProcessingStage) {
+private fun ProcessingStagesCard(
+    currentStage: ProcessingStage,
+    pageProgressDetail: String? = null
+) {
     val stages = listOf(
         ProcessingStage.READING,
         ProcessingStage.EXTRACTING,
@@ -761,6 +839,12 @@ private fun ProcessingStagesCard(currentStage: ProcessingStage) {
                     else -> LexcountColors.HairlineBorder
                 }
 
+                val displayDetail = if (stage == ProcessingStage.EXTRACTING && !pageProgressDetail.isNullOrBlank()) {
+                    pageProgressDetail
+                } else {
+                    stage.detail
+                }
+
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -788,7 +872,7 @@ private fun ProcessingStagesCard(currentStage: ProcessingStage) {
                                 color = LexcountColors.InkPrimary
                             )
                             Text(
-                                text = stage.detail,
+                                text = displayDetail,
                                 style = MaterialTheme.typography.bodySmall,
                                 color = LexcountColors.StoneMuted
                             )
